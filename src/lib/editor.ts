@@ -1,0 +1,422 @@
+import Konva from 'konva';
+import { applyItem, createNode, snapQrSize } from './nodes';
+import type { Geometry } from './geometry';
+import type { Item } from './types';
+
+export interface EditorCallbacks {
+  onSelect(id: string | null): void;
+  /** A finished drag/transform. The patch should be committed to the document (with undo). */
+  onItemChanged(id: string, patch: Partial<Item>): void;
+  onEditText(id: string): void;
+}
+
+const SNAP_PX = 7;
+const ACCENT = '#2f6fed';
+
+export class Editor {
+  private stage: Konva.Stage;
+  private bg = new Konva.Layer({ listening: false });
+  private layer = new Konva.Layer({ imageSmoothingEnabled: false });
+  private ui = new Konva.Layer();
+  private tr: Konva.Transformer;
+  private guides = new Konva.Group({ listening: false });
+  private mask = new Konva.Group({ listening: false });
+  private nodes = new Map<string, Konva.Shape>();
+  private applied = new Map<string, string>();
+  private items = new Map<string, Item>();
+  private geom: Geometry | null = null;
+  private selected: string | null = null;
+  private queue: Promise<void> = Promise.resolve();
+  private resizeObs: ResizeObserver;
+  private activeAnchor: string | null = null;
+  private fitMode = true;
+  zoom = 1;
+  onZoom: (z: number) => void = () => {};
+
+  constructor(
+    private container: HTMLDivElement,
+    private cb: EditorCallbacks,
+  ) {
+    this.stage = new Konva.Stage({
+      container,
+      width: container.clientWidth,
+      height: container.clientHeight,
+    });
+    this.tr = new Konva.Transformer({
+      rotateEnabled: true,
+      rotationSnaps: [0, 90, 180, 270],
+      rotationSnapTolerance: 6,
+      anchorSize: 9,
+      anchorCornerRadius: 2,
+      borderStroke: ACCENT,
+      anchorStroke: ACCENT,
+      ignoreStroke: true,
+      flipEnabled: false,
+    });
+    this.ui.add(this.mask, this.guides, this.tr);
+    this.stage.add(this.bg, this.layer, this.ui);
+
+    this.stage.on('mousedown touchstart', (e) => {
+      if (e.target === this.stage || e.target.getLayer() === this.bg) this.cb.onSelect(null);
+    });
+    this.layer.on('mousedown touchstart', (e) => {
+      const id = e.target.id();
+      if (id) this.cb.onSelect(id);
+    });
+    this.layer.on('dblclick dbltap', (e) => {
+      const t = e.target as Konva.Node;
+      if (t.getAttr('itemType') === 'text') this.cb.onEditText(t.id());
+    });
+    this.layer.on('dragmove', (e) => this.snap(e.target as Konva.Shape));
+    this.layer.on('dragend', (e) => {
+      this.guides.destroyChildren();
+      const n = e.target;
+      this.cb.onItemChanged(n.id(), { x: round(n.x()), y: round(n.y()) });
+    });
+    this.tr.on('transformstart', () => (this.activeAnchor = this.tr.getActiveAnchor()));
+    this.tr.on('transform', () => this.liveTransform());
+    this.tr.on('transformend', () => this.endTransform());
+    this.stage.on('wheel', (e) => {
+      if (!e.evt.ctrlKey) return;
+      e.evt.preventDefault();
+      this.setZoom(this.zoom * (e.evt.deltaY < 0 ? 1.1 : 1 / 1.1));
+    });
+
+    this.resizeObs = new ResizeObserver(() => {
+      this.stage.size({ width: container.clientWidth, height: container.clientHeight });
+      if (this.fitMode) this.fit();
+      else this.position();
+    });
+    this.resizeObs.observe(container);
+  }
+
+  destroy() {
+    this.resizeObs.disconnect();
+    this.stage.destroy();
+  }
+
+  // ------------------------------------------------------------ layout
+
+  setGeometry(g: Geometry) {
+    const changed =
+      !this.geom || this.geom.designW !== g.designW || this.geom.designH !== g.designH || this.geom.round !== g.round;
+    this.geom = g;
+    this.drawBackground();
+    if (changed) {
+      if (this.fitMode) this.fit();
+      else this.position();
+    }
+  }
+
+  private drawBackground() {
+    const g = this.geom!;
+    this.bg.destroyChildren();
+    const outer = { x: -g.padX, y: -g.padY, width: g.designW + 2 * g.padX, height: g.designH + 2 * g.padY };
+    const shadow = { shadowColor: '#000', shadowBlur: 18, shadowOpacity: 0.18, shadowOffsetY: 4 };
+    if (g.round) {
+      this.bg.add(
+        new Konva.Ellipse({
+          x: outer.x + outer.width / 2,
+          y: outer.y + outer.height / 2,
+          radiusX: outer.width / 2,
+          radiusY: outer.height / 2,
+          fill: '#fff',
+          ...shadow,
+        }),
+      );
+    } else {
+      this.bg.add(new Konva.Rect({ ...outer, fill: '#fff', cornerRadius: g.continuous ? 0 : 24, ...shadow }));
+    }
+    if (g.continuous) {
+      // torn-edge hint at the cut ends
+      for (const x of [outer.x, outer.x + outer.width]) {
+        this.bg.add(new Konva.Line({ points: [x, outer.y - 30, x, outer.y + outer.height + 30], stroke: '#9aa3b2', dash: [10, 8], strokeWidth: 2, strokeScaleEnabled: false }));
+      }
+    }
+    // printable area
+    this.bg.add(
+      new Konva.Rect({
+        x: 0,
+        y: 0,
+        width: g.designW,
+        height: g.designH,
+        stroke: '#8fb0f5',
+        strokeWidth: 1,
+        strokeScaleEnabled: false,
+        dash: [6, 4],
+        dashEnabled: true,
+      }),
+    );
+    // Grey out everything outside the printable area: it won't be printed.
+    this.mask.destroyChildren();
+    const fill = 'rgba(228, 232, 239, 0.72)';
+    const B = 1e5;
+    for (const r of [
+      { x: -B, y: -B, width: 2 * B, height: B }, // above
+      { x: -B, y: g.designH, width: 2 * B, height: B }, // below
+      { x: -B, y: 0, width: B, height: g.designH }, // left
+      { x: g.designW, y: 0, width: B, height: g.designH }, // right
+    ]) {
+      this.mask.add(new Konva.Rect({ ...r, fill }));
+    }
+    this.bg.batchDraw();
+    this.ui.batchDraw();
+  }
+
+  fit() {
+    if (!this.geom) return;
+    const g = this.geom;
+    const margin = 48;
+    const w = g.designW + 2 * g.padX;
+    const h = g.designH + 2 * g.padY;
+    const z = Math.min((this.stage.width() - 2 * margin) / w, (this.stage.height() - 2 * margin) / h);
+    this.fitMode = true;
+    this.applyZoom(Math.max(0.05, Math.min(z, 8)));
+  }
+
+  setZoom(z: number) {
+    this.fitMode = false;
+    this.applyZoom(Math.max(0.05, Math.min(z, 8)));
+  }
+
+  private applyZoom(z: number) {
+    this.zoom = z;
+    this.stage.scale({ x: z, y: z });
+    this.position();
+    this.onZoom(z);
+  }
+
+  private position() {
+    if (!this.geom) return;
+    const g = this.geom;
+    this.stage.position({
+      x: Math.round((this.stage.width() - g.designW * this.zoom) / 2),
+      y: Math.round((this.stage.height() - g.designH * this.zoom) / 2),
+    });
+    this.stage.batchDraw();
+  }
+
+  // ------------------------------------------------------------ items
+
+  /** Bring the canvas in line with the document. Calls are serialised. */
+  sync(items: Item[]): Promise<void> {
+    const snapshot = items.map((i) => ({ ...i }));
+    this.queue = this.queue.then(() => this.doSync(snapshot)).catch((e) => console.error('sync failed', e));
+    return this.queue;
+  }
+
+  private async doSync(items: Item[]) {
+    const ids = new Set(items.map((i) => i.id));
+    for (const [id, node] of this.nodes) {
+      if (!ids.has(id)) {
+        node.destroy();
+        this.nodes.delete(id);
+        this.applied.delete(id);
+        this.items.delete(id);
+      }
+    }
+    for (const [index, item] of items.entries()) {
+      let node = this.nodes.get(item.id);
+      if (node && node.getAttr('itemType') !== item.type) {
+        node.destroy();
+        node = undefined;
+      }
+      if (!node) {
+        node = createNode(item);
+        this.nodes.set(item.id, node);
+        this.layer.add(node);
+      }
+      const json = JSON.stringify(item);
+      if (this.applied.get(item.id) !== json) {
+        await applyItem(node, item, { cacheFilters: true });
+        this.applied.set(item.id, json);
+      }
+      this.items.set(item.id, item);
+      node.zIndex(index);
+    }
+    this.updateTransformer();
+    this.layer.batchDraw();
+  }
+
+  select(id: string | null) {
+    this.selected = id;
+    this.updateTransformer();
+  }
+
+  private updateTransformer() {
+    const node = this.selected ? this.nodes.get(this.selected) : undefined;
+    const item = this.selected ? this.items.get(this.selected) : undefined;
+    if (!node || !item) {
+      this.tr.nodes([]);
+      this.ui.batchDraw();
+      return;
+    }
+    const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+    const sides = ['middle-left', 'middle-right'];
+    const all = [...corners, ...sides, 'top-center', 'bottom-center'];
+    let anchors = all;
+    let keepRatio = false;
+    switch (item.type) {
+      case 'text':
+        anchors = [...corners, ...sides];
+        keepRatio = true;
+        break;
+      case 'line':
+        anchors = sides;
+        break;
+      case 'qr':
+        anchors = corners;
+        keepRatio = true;
+        break;
+      case 'image':
+        keepRatio = true;
+        break;
+    }
+    this.tr.setAttrs({
+      enabledAnchors: item.locked ? [] : anchors,
+      rotateEnabled: !item.locked,
+      keepRatio,
+      borderDash: item.locked ? [4, 4] : undefined,
+    });
+    this.tr.nodes([node]);
+    this.tr.moveToTop();
+    this.ui.batchDraw();
+  }
+
+  /** Text: stretching from the sides changes the box width rather than squashing the glyphs. */
+  private liveTransform() {
+    const node = this.tr.nodes()[0] as Konva.Shape | undefined;
+    if (!node || node.getAttr('itemType') !== 'text') return;
+    const anchor = this.tr.getActiveAnchor();
+    if (anchor === 'middle-left' || anchor === 'middle-right') {
+      node.setAttrs({ width: Math.max(20, node.width() * node.scaleX()), wrap: 'word', scaleX: 1, scaleY: 1 });
+    }
+  }
+
+  private endTransform() {
+    const node = this.tr.nodes()[0] as Konva.Shape | undefined;
+    if (!node) return;
+    const item = this.items.get(node.id());
+    if (!item) return;
+    const sx = node.scaleX();
+    const sy = node.scaleY();
+    const base = { x: round(node.x()), y: round(node.y()), rotation: round(node.rotation(), 100) };
+    let patch: Partial<Item>;
+    switch (item.type) {
+      case 'text': {
+        // Dragging a side handle fixes the box width (text wraps from then on).
+        const side = this.activeAnchor === 'middle-left' || this.activeAnchor === 'middle-right';
+        patch = {
+          ...base,
+          width: round(node.width() * sx),
+          fontSizePt: Math.max(1, round(item.fontSizePt * sy, 10)),
+          ...(side ? { autoWidth: false } : {}),
+        };
+        break;
+      }
+      case 'line':
+        patch = { ...base, width: Math.max(2, round(item.width * sx)) };
+        break;
+      case 'qr': {
+        const size = Math.max(21, round(item.size * Math.max(sx, sy)));
+        patch = { ...base, size: snapQrSize({ ...item, size }) };
+        break;
+      }
+      case 'barcode':
+        patch = {
+          ...base,
+          module: Math.max(1, Math.round(item.module * sx)),
+          barHeight: Math.max(10, round(item.barHeight * sy)),
+        };
+        break;
+      default:
+        patch = {
+          ...base,
+          width: Math.max(2, round((item as { width: number }).width * sx)),
+          height: Math.max(2, round((item as { height: number }).height * sy)),
+        };
+    }
+    node.scale({ x: 1, y: 1 });
+    this.cb.onItemChanged(item.id, patch);
+  }
+
+  // ------------------------------------------------------------ snapping
+
+  private snap(node: Konva.Shape) {
+    if (!this.geom) return;
+    const g = this.geom;
+    this.guides.destroyChildren();
+    const tol = SNAP_PX / this.zoom;
+    const box = node.getClientRect({ relativeTo: this.layer, skipShadow: true });
+
+    const vTargets = [0, g.designW / 2, g.designW];
+    const hTargets = [0, g.designH / 2, g.designH];
+    for (const [id, other] of this.nodes) {
+      if (id === node.id()) continue;
+      const r = other.getClientRect({ relativeTo: this.layer, skipShadow: true });
+      vTargets.push(r.x, r.x + r.width / 2, r.x + r.width);
+      hTargets.push(r.y, r.y + r.height / 2, r.y + r.height);
+    }
+    const best = (edges: number[], targets: number[]) => {
+      let res: { d: number; t: number } | null = null;
+      for (const e of edges)
+        for (const t of targets) {
+          const d = t - e;
+          if (Math.abs(d) <= tol && (!res || Math.abs(d) < Math.abs(res.d))) res = { d, t };
+        }
+      return res;
+    };
+    const v = best([box.x, box.x + box.width / 2, box.x + box.width], vTargets);
+    const h = best([box.y, box.y + box.height / 2, box.y + box.height], hTargets);
+    if (v) {
+      node.x(node.x() + v.d);
+      this.guides.add(new Konva.Line({ points: [v.t, -1e4, v.t, 1e4], stroke: '#e0457b', strokeWidth: 1, strokeScaleEnabled: false }));
+    }
+    if (h) {
+      node.y(node.y() + h.d);
+      this.guides.add(new Konva.Line({ points: [-1e4, h.t, 1e4, h.t], stroke: '#e0457b', strokeWidth: 1, strokeScaleEnabled: false }));
+    }
+  }
+
+  /**
+   * Bounding box of all items in design dots (rotation included), or null when empty.
+   * Waits for pending syncs so freshly changed items are measured correctly.
+   */
+  async contentBounds(): Promise<{ minX: number; minY: number; maxX: number; maxY: number } | null> {
+    await this.queue;
+    let b: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
+    for (const node of this.nodes.values()) {
+      const r = node.getClientRect({ relativeTo: this.layer, skipShadow: true });
+      if (!b) b = { minX: r.x, minY: r.y, maxX: r.x + r.width, maxY: r.y + r.height };
+      else {
+        b.minX = Math.min(b.minX, r.x);
+        b.minY = Math.min(b.minY, r.y);
+        b.maxX = Math.max(b.maxX, r.x + r.width);
+        b.maxY = Math.max(b.maxY, r.y + r.height);
+      }
+    }
+    return b;
+  }
+
+  /** Unrotated width of an item's node in design dots (e.g. the current width of auto-sized text). */
+  nodeWidth(id: string): number | null {
+    return this.nodes.get(id)?.width() ?? null;
+  }
+
+  /** Centre of the design area, for placing new items. */
+  center() {
+    return this.geom ? { x: this.geom.designW / 2, y: this.geom.designH / 2 } : { x: 100, y: 100 };
+  }
+
+  /** Measured size of an item's node (useful for centring freshly added items). */
+  measure(id: string): { width: number; height: number } | null {
+    const n = this.nodes.get(id);
+    if (!n) return null;
+    const r = n.getClientRect({ relativeTo: this.layer, skipShadow: true });
+    return { width: r.width, height: r.height };
+  }
+}
+
+function round(v: number, f = 1) {
+  return Math.round(v * f) / f;
+}

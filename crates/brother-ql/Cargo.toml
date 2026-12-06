@@ -1,0 +1,12 @@
+[package]
+name = "brother-ql"
+version = "0.1.0"
+description = "Raster protocol for Brother QL label printers (QL-600/700/710W/720NW)"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libc = "0.2.191"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
