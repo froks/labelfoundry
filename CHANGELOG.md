@@ -6,6 +6,8 @@ All notable changes to Labelfoundry are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-06
+
 ### Added
 
 - WYSIWYG label editor: text in any installed font, QR codes, barcodes (Code 128, Code 39,
