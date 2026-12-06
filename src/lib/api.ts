@@ -9,6 +9,15 @@ export const listFonts = () => invoke<string[]>('list_fonts');
 export const readTextFile = (path: string) => invoke<string>('read_text_file', { path });
 export const writeTextFile = (path: string, contents: string) => invoke<void>('write_text_file', { path, contents });
 
+export type ClipboardContent =
+  | { kind: 'image'; dataUrl: string; width: number; height: number }
+  | { kind: 'text'; text: string }
+  | { kind: 'empty' };
+
+/** The system clipboard's image (PNG data URL) or text. */
+export const clipboardRead = () => invoke<ClipboardContent>('clipboard_read');
+export const clipboardWriteText = (text: string) => invoke<void>('clipboard_write_text', { text });
+
 export function printLabel(req: {
   printerId: string;
   mediaId: string;
