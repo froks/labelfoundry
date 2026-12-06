@@ -98,7 +98,7 @@ Full instructions, including release builds and packages, are in
 | <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd> | New, open, save (<kbd>Shift</kbd>: save as) |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Print |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Undo / redo |
-| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd> / <kbd>D</kbd> | Copy, paste, duplicate |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd> / <kbd>D</kbd> | Copy, paste, duplicate. Paste also takes images (e.g. screenshots) and text from other apps. |
 | <kbd>Del</kbd> | Delete the selected object |
 | Arrow keys | Nudge 0.5 mm (<kbd>Shift</kbd>: 5 mm) |
 | <kbd>Ctrl</kbd>+scroll, <kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> | Zoom in, out, fit |

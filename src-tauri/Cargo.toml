@@ -28,5 +28,7 @@ base64 = "0.23.1"
 tokio = { version = "1.54.1", features = ["process", "fs"] }
 ipp = { version = "8.0.0", default-features = false, features = ["client"] }
 flate2 = "1.1.11"
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control", "image-data"] }
+png = "0.18.1"
 
 

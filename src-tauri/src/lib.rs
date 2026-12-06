@@ -1,3 +1,4 @@
+mod clipboard;
 mod drivers;
 
 use std::path::PathBuf;
@@ -120,11 +121,28 @@ async fn write_text_file(path: PathBuf, contents: String) -> CmdResult<()> {
     tokio::fs::write(&path, contents).await.map_err(|e| format!("{}: {e}", path.display()))
 }
 
+#[derive(Default)]
+struct ClipboardState(Arc<clipboard::SystemClipboard>);
+
+/// The clipboard's image (as a PNG data URL) or text.
+#[tauri::command]
+async fn clipboard_read(state: State<'_, ClipboardState>) -> CmdResult<clipboard::Content> {
+    let cb = state.0.clone();
+    blocking(move || cb.read()).await
+}
+
+#[tauri::command]
+async fn clipboard_write_text(state: State<'_, ClipboardState>, text: String) -> CmdResult<()> {
+    let cb = state.0.clone();
+    blocking(move || cb.write_text(text)).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(ClipboardState::default())
         .invoke_handler(tauri::generate_handler![
             list_printers,
             printer_details,
@@ -132,7 +150,9 @@ pub fn run() {
             print_label,
             list_fonts,
             read_text_file,
-            write_text_file
+            write_text_file,
+            clipboard_read,
+            clipboard_write_text
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

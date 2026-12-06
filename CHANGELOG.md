@@ -17,5 +17,7 @@ All notable changes to Labelfoundry are listed here. The format follows
   loaded labels, error reporting and the printer's cut options.
 - CUPS driver for any CUPS queue, with media and options read from the queue.
 - `.lfy` label files and autosave.
+- Paste images (e.g. screenshots) and text from other apps with Ctrl+V. Objects copied in
+  Labelfoundry go to the system clipboard, so they can also be pasted into another window.
 - `.deb`, `.rpm` and AppImage packages; the `.deb` and `.rpm` install a udev rule that gives
   the desktop user access to Brother printers.

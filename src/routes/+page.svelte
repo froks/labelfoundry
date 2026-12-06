@@ -271,13 +271,24 @@
 
   async function onImageFile(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
-    if (!file || !geom) return;
+    if (!file) return;
     const src = await new Promise<string>((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(r.result as string);
       r.onerror = () => reject(r.error);
       r.readAsDataURL(file);
     });
+    // Logos (few colours, transparency) usually look better thresholded than dithered.
+    await placeImage(src, /png|svg|gif/.test(file.type) ? 'threshold' : 'dither', imageTarget);
+  }
+
+  /** Larger images are scaled down before they're stored: more pixels than this never reach
+   *  the printer, and they bloat label files and the autosave. */
+  const MAX_IMAGE_PX = 2400;
+
+  /** Add an image from a data URL, or put it into the image item `replaceId`. */
+  async function placeImage(src: string, mode: 'dither' | 'threshold', replaceId: string | null = null) {
+    if (!geom) return;
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
@@ -288,21 +299,76 @@
       return null;
     });
     if (!img) return;
-    const s = Math.min(1, (geom.designW * 0.8) / img.naturalWidth, (geom.designH * 0.8) / img.naturalHeight);
-    const width = Math.max(4, Math.round(img.naturalWidth * s));
-    const height = Math.max(4, Math.round(img.naturalHeight * s));
-    if (imageTarget) {
-      const old = doc.items.find((i) => i.id === imageTarget);
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    const big = Math.max(nw, nh);
+    if (big > MAX_IMAGE_PX && !src.startsWith('data:image/svg')) {
+      const k = MAX_IMAGE_PX / big;
+      const c = document.createElement('canvas');
+      c.width = Math.round(nw * k);
+      c.height = Math.round(nh * k);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      src = c.toDataURL('image/png');
+    }
+    if (replaceId) {
+      const old = doc.items.find((i) => i.id === replaceId);
       if (old && old.type === 'image') {
         // keep the box height, follow the new aspect ratio
-        const w = Math.round((old.height * img.naturalWidth) / img.naturalHeight);
+        const w = Math.round((old.height * nw) / nh);
         updateItem(old.id, { src, width: w } as Partial<Item>);
       }
-    } else {
-      // Logos (few colours, transparency) usually look better thresholded than dithered.
-      const mode = /png|svg|gif/.test(file.type) ? 'threshold' : 'dither';
-      await addItem('image', { src, width, height, mode } as Partial<Item>);
+      return;
     }
+    // Fit into the label; with auto length only the tape width limits the size.
+    const g = geom;
+    const fitW = autoLength && g.alongTape ? Infinity : g.designW * 0.8;
+    const fitH = autoLength && !g.alongTape ? Infinity : g.designH * 0.8;
+    const s = Math.min(1, fitW / nw, fitH / nh);
+    const width = Math.max(4, Math.round(nw * s));
+    const height = Math.max(4, Math.round(nh * s));
+    await addItem('image', { src, width, height, mode } as Partial<Item>);
+  }
+
+  // ------------------------------------------------------------ clipboard
+
+  /** Objects copied here go to the system clipboard as JSON with this marker, so they can be
+   *  pasted into another label or window. */
+  const CLIP_MARK = 'labelfoundry/item';
+
+  async function copySelected() {
+    if (!selected) return;
+    const item = $state.snapshot(selected) as Item;
+    clipboard = item;
+    // If this fails, paste falls back to the in-app copy.
+    await api.clipboardWriteText(JSON.stringify({ [CLIP_MARK]: 1, item })).catch(() => {});
+  }
+
+  function copiedItem(text: string): Item | null {
+    if (!text.includes(CLIP_MARK)) return null;
+    try {
+      const v = JSON.parse(text);
+      return v?.[CLIP_MARK] === 1 && v.item?.type in ITEM_LABELS ? (v.item as Item) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Paste from the system clipboard: an image becomes an image object, text a text object,
+   *  and objects copied in Labelfoundry are pasted as they were. */
+  async function paste() {
+    let c: api.ClipboardContent | null = null;
+    try {
+      c = await api.clipboardRead();
+    } catch (err) {
+      if (!clipboard) message = { kind: 'error', text: `Could not read the clipboard: ${err}` };
+    }
+    if (c?.kind === 'image') return placeImage(c.dataUrl, 'threshold');
+    if (c?.kind === 'text') {
+      const item = copiedItem(c.text);
+      if (item) return duplicate(item);
+      return addItem('text', { text: c.text.replace(/\r\n?/g, '\n').trim() } as Partial<Item>);
+    }
+    if (clipboard) duplicate(clipboard);
   }
 
   function deleteSelected() {
@@ -557,8 +623,8 @@
     if (mod && k === 'z') return (e.preventDefault(), e.shiftKey ? redo() : undo());
     if (mod && k === 'y') return (e.preventDefault(), redo());
     if (mod && k === 'd') return (e.preventDefault(), duplicate());
-    if (mod && k === 'c' && selected) return (clipboard = $state.snapshot(selected) as Item);
-    if (mod && k === 'v' && clipboard) return (e.preventDefault(), duplicate(clipboard));
+    if (mod && k === 'c' && selected) return void copySelected();
+    if (mod && k === 'v') return (e.preventDefault(), void paste());
     if (mod && (k === '=' || k === '+')) return (e.preventDefault(), editor?.setZoom(zoom * 1.2));
     if (mod && k === '-') return (e.preventDefault(), editor?.setZoom(zoom / 1.2));
     if (mod && k === '0') return (e.preventDefault(), editor?.fit());
@@ -809,6 +875,7 @@
         <ul class="tips">
           <li>Add objects from the left bar, drag them around, resize with the handles.</li>
           <li>Double-click text to edit it.</li>
+          <li><kbd>Ctrl</kbd>+<kbd>V</kbd> pastes images (e.g. screenshots) and text from other apps.</li>
           <li><kbd>Del</kbd> delete · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate · arrows nudge (Shift: 5 mm)</li>
           <li><kbd>Ctrl</kbd>+<kbd>P</kbd> prints, <kbd>Ctrl</kbd>+scroll zooms.</li>
           <li>Greyed-out areas are outside the printable area.</li>

@@ -34,6 +34,7 @@ finished 1-bit image to the backend. Drivers never deal with fonts, shapes or la
 | `crates/brother-ql/` | Brother QL raster protocol, independent of Tauri: `media.rs` (media table), `status.rs` (32-byte status reply), `job.rs` (raster job builder), `device.rs` (Linux `usblp` I/O, discovery via sysfs). |
 | `src-tauri/src/drivers/` | Driver trait and implementations. |
 | `src-tauri/src/lib.rs` | Tauri commands. |
+| `src-tauri/src/clipboard.rs` | System clipboard (X11/Wayland): reads images as PNG data URLs and text, writes copied objects. |
 | `src-tauri/capabilities/` | Tauri permissions for the frontend. |
 | `src/lib/types.ts` | Document model (`LabelDoc`, `Item`) and types shared with the backend. |
 | `src/lib/geometry.ts` | Coordinate systems, label geometry, media matching. |
