@@ -98,4 +98,5 @@ CI runs the same checks, with warnings treated as errors, on every push and pull
 | No Brother printer in the list | Check that it's switched on and not in Editor Lite mode, and that `lsusb` shows it as a printer. |
 | CUPS queues missing | Check that `lpstat -e` lists them and that CUPS is listening on `localhost:631`. |
 | `Permission ... not found` while building | Capabilities in `src-tauri/capabilities/` reference a plugin that isn't installed. |
+| `Failed to resolve import ".../.svelte-kit/generated/..."` in the app window after updating dependencies | Stale generated files and cached modules. Stop `tauri dev`, then `rm -rf .svelte-kit node_modules/.vite ~/.local/share/dev.froks.labelfoundry/WebKitCache` (keeps your autosave) and start again. |
 | Blank window under Wayland with some GPUs | Try `WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run tauri dev`. |
