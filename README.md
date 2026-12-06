@@ -1,5 +1,7 @@
 # Labelfoundry
 
+[![CI](https://github.com/froks/labelfoundry/actions/workflows/ci.yml/badge.svg)](https://github.com/froks/labelfoundry/actions/workflows/ci.yml)
+
 Labelfoundry is a desktop label designer for Linux. You design a label on screen, exactly as
 it will come out of the printer, and print it with the printer's own options, such as auto cut.
 
@@ -56,7 +58,26 @@ report it.
 Support for more printer families can be added as drivers, see
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#adding-a-printer-driver).
 
-## Getting started
+## Installing
+
+Download the `.deb`, `.rpm` or AppImage from the
+[latest release](https://github.com/froks/labelfoundry/releases/latest):
+
+```sh
+sudo apt install ./Labelfoundry_*_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./Labelfoundry-*.x86_64.rpm     # Fedora, openSUSE: zypper install
+```
+
+The `.deb` and `.rpm` also install a udev rule that lets you print to Brother printers over
+USB without root. With the AppImage, add the rule yourself:
+
+```sh
+sudo curl -o /etc/udev/rules.d/70-labelfoundry-brother-ql.rules \
+  https://raw.githubusercontent.com/froks/labelfoundry/main/packaging/linux/70-labelfoundry-brother-ql.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=usbmisc
+```
+
+## Building from source
 
 ```sh
 sudo scripts/setup-system.sh   # once: build dependencies + printer access rule
@@ -87,6 +108,8 @@ Full instructions, including release builds and packages, are in
 
 - [docs/BUILDING.md](docs/BUILDING.md): requirements, building, packaging, printer access
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): architecture, code layout, drivers, testing
+- [docs/RELEASING.md](docs/RELEASING.md): CI and the release process
+- [CHANGELOG.md](CHANGELOG.md)
 
 ## License
 

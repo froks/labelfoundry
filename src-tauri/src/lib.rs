@@ -72,9 +72,8 @@ struct Progress {
 #[tauri::command]
 async fn print_label(app: AppHandle, state: State<'_, AppState>, req: PrintRequest) -> CmdResult<()> {
     let reg = state.0.clone();
-    let data = base64::engine::general_purpose::STANDARD
-        .decode(&req.data)
-        .map_err(|e| format!("bad bitmap data: {e}"))?;
+    let data =
+        base64::engine::general_purpose::STANDARD.decode(&req.data).map_err(|e| format!("bad bitmap data: {e}"))?;
     let raster = Raster { width: req.width, height: req.height, data };
     if raster.data.len() != raster.stride() * raster.height as usize {
         return Err("bitmap size does not match its dimensions".into());

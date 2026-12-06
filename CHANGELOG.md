@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to Labelfoundry are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- WYSIWYG label editor: text in any installed font, QR codes, barcodes (Code 128, Code 39,
+  EAN-13/8, UPC, ITF-14, Codabar), images, rectangles, ellipses and lines, with snapping,
+  undo/redo and copy/paste.
+- Auto length on continuous tape: the label grows with its content.
+- Exact 1-bit print preview at the printer's resolution.
+- Brother QL driver (QL-600 and the 720-pin QL family) over USB, with detection of the
+  loaded labels, error reporting and the printer's cut options.
+- CUPS driver for any CUPS queue, with media and options read from the queue.
+- `.lfy` label files and autosave.
+- `.deb`, `.rpm` and AppImage packages; the `.deb` and `.rpm` install a udev rule that gives
+  the desktop user access to Brother printers.

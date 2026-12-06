@@ -23,10 +23,13 @@ sudo scripts/setup-system.sh
 The script:
 
 1. installs the Tauri build dependencies:
-   `libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev build-essential`
-2. adds the udev rule `/etc/udev/rules.d/70-labelfoundry-brother-ql.rules`, which gives the
-   logged-in user access to Brother printers' `/dev/usb/lp*` devices (normally only the
-   `lp` group can open them), and reloads udev.
+   `libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev build-essential`,
+   plus `patchelf` and `file` for building the AppImage;
+2. installs the udev rule `packaging/linux/70-labelfoundry-brother-ql.rules` to
+   `/etc/udev/rules.d/`, which gives the logged-in user access to Brother printers'
+   `/dev/usb/lp*` devices (normally only the `lp` group can open them), and reloads udev.
+
+With `--deps-only` it only installs the packages. CI uses that.
 
 Check the printer access with:
 
@@ -70,8 +73,11 @@ npm run tauri build -- --bundles deb
 ```
 
 Install it with `sudo apt install ./target/release/bundle/deb/Labelfoundry_*.deb`. The
-packages don't include the udev rule, so run the setup script (or add the rule by hand) on
-machines that print over USB.
+`.deb` and `.rpm` install the udev rule to `/usr/lib/udev/rules.d/` and reload udev
+(`packaging/linux/postinst.sh`). The AppImage can't, so add the rule by hand on machines
+that use it to print over USB.
+
+Official releases are built by GitHub Actions; see [RELEASING.md](RELEASING.md).
 
 ## Checks
 
@@ -79,7 +85,10 @@ machines that print over USB.
 npm run check                          # Svelte/TypeScript type check
 cargo test --workspace                 # Rust unit tests
 cargo clippy --workspace --all-targets # Rust lints
+cargo fmt --all                        # Rust formatting (rustfmt.toml: 120 columns)
 ```
+
+CI runs the same checks, with warnings treated as errors, on every push and pull request.
 
 ## Troubleshooting
 

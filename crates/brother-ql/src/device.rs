@@ -51,10 +51,7 @@ pub fn discover() -> Vec<PrinterInfo> {
         let Ok(id) = std::fs::read_to_string(entry.path().join("device/ieee1284_id")) else {
             continue;
         };
-        let field = |key: &str| {
-            id.split(';')
-                .find_map(|kv| kv.trim().strip_prefix(key).map(str::to_owned))
-        };
+        let field = |key: &str| id.split(';').find_map(|kv| kv.trim().strip_prefix(key).map(str::to_owned));
         let mfg = field("MFG:").unwrap_or_default();
         let mdl = field("MDL:").unwrap_or_default();
         if mfg.eq_ignore_ascii_case("Brother") && mdl.starts_with("QL-") {
@@ -74,12 +71,10 @@ const POLL: Duration = Duration::from_millis(10);
 
 impl Printer {
     pub fn open(path: &Path) -> Result<Self, DeviceError> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(path)
-            .map_err(|e| match e.kind() {
+        let file =
+            OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(path).map_err(|e| match e
+                .kind()
+            {
                 ErrorKind::PermissionDenied => DeviceError::Permission(path.to_owned()),
                 _ => DeviceError::Io { path: path.to_owned(), source: e },
             })?;
@@ -207,11 +202,7 @@ impl Printer {
             if s.has_error() {
                 // Cancel whatever is left in the printer.
                 let _ = self.write_all(&Job::init_bytes(), Duration::from_secs(2));
-                return Err(DeviceError::Printer(if s.errors.is_empty() {
-                    vec!["Unknown error"]
-                } else {
-                    s.errors
-                }));
+                return Err(DeviceError::Printer(if s.errors.is_empty() { vec!["Unknown error"] } else { s.errors }));
             }
             if s.status_type == StatusType::PrintingCompleted {
                 return Ok(());

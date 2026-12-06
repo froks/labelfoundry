@@ -50,7 +50,10 @@ pub fn single_image(page: &Page, raster: &Raster) -> Vec<u8> {
         )
         .as_bytes(),
     );
-    obj(&mut out, &[format!("<< /Length {} >>\nstream\n", content.len()).as_bytes(), content.as_bytes(), b"\nendstream"].concat());
+    obj(
+        &mut out,
+        &[format!("<< /Length {} >>\nstream\n", content.len()).as_bytes(), content.as_bytes(), b"\nendstream"].concat(),
+    );
     obj(
         &mut out,
         &[

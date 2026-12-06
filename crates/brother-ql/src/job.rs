@@ -20,11 +20,7 @@ impl Bitmap {
     }
 
     pub fn new_blank(width: u32, height: u32) -> Self {
-        Bitmap {
-            width,
-            height,
-            data: vec![0; (width as usize).div_ceil(8) * height as usize],
-        }
+        Bitmap { width, height, data: vec![0; (width as usize).div_ceil(8) * height as usize] }
     }
 
     pub fn get(&self, x: u32, y: u32) -> bool {
@@ -59,13 +55,7 @@ pub struct PrintOptions {
 
 impl Default for PrintOptions {
     fn default() -> Self {
-        PrintOptions {
-            copies: 1,
-            auto_cut: true,
-            cut_every: 1,
-            cut_at_end: true,
-            high_quality: false,
-        }
+        PrintOptions { copies: 1, auto_cut: true, cut_every: 1, cut_at_end: true, high_quality: false }
     }
 }
 
@@ -93,11 +83,7 @@ pub struct Job<'a> {
 impl<'a> Job<'a> {
     pub fn new(media: &'static Media, image: &'a Bitmap, opts: PrintOptions) -> Result<Self, JobError> {
         if image.width != media.printable_width as u32 {
-            return Err(JobError::Width {
-                media: media.name,
-                got: image.width,
-                want: media.printable_width as u32,
-            });
+            return Err(JobError::Width { media: media.name, got: image.width, want: media.printable_width as u32 });
         }
         match media.kind {
             MediaKind::Continuous => {
@@ -243,10 +229,7 @@ mod tests {
         let job = Job::new(m, &img, PrintOptions::default()).unwrap();
         let p = job.page_bytes(0);
         assert_eq!(&p[0..4], &[0x1B, 0x69, 0x61, 0x01]);
-        assert_eq!(
-            &p[4..17],
-            &[0x1B, 0x69, 0x7A, 0x8E, 0x0B, 29, 90, 0xDF, 0x03, 0x00, 0x00, 0x00, 0x00]
-        );
+        assert_eq!(&p[4..17], &[0x1B, 0x69, 0x7A, 0x8E, 0x0B, 29, 90, 0xDF, 0x03, 0x00, 0x00, 0x00, 0x00]);
         assert_eq!(*p.last().unwrap(), 0x1A);
     }
 

@@ -160,11 +160,7 @@ mod tests {
     #[test]
     fn every_media_fits_on_head() {
         for m in MEDIA {
-            assert!(
-                m.printable_width + m.right_margin_pins <= HEAD_PINS,
-                "{} overflows head",
-                m.id
-            );
+            assert!(m.printable_width + m.right_margin_pins <= HEAD_PINS, "{} overflows head", m.id);
         }
     }
 

@@ -146,9 +146,7 @@ pub struct Registry {
 
 impl Default for Registry {
     fn default() -> Self {
-        Registry {
-            drivers: vec![Box::new(brother::BrotherQl::default()), Box::new(cups::Cups)],
-        }
+        Registry { drivers: vec![Box::new(brother::BrotherQl::default()), Box::new(cups::Cups)] }
     }
 }
 
@@ -160,11 +158,8 @@ impl Registry {
     /// Resolve a printer id to its driver and (freshly discovered) info.
     pub fn find(&self, printer_id: &str) -> DResult<(&dyn Driver, PrinterInfo)> {
         let (driver_id, _) = printer_id.split_once(':').ok_or_else(|| format!("bad printer id {printer_id}"))?;
-        let driver = self
-            .drivers
-            .iter()
-            .find(|d| d.id() == driver_id)
-            .ok_or_else(|| format!("unknown driver {driver_id}"))?;
+        let driver =
+            self.drivers.iter().find(|d| d.id() == driver_id).ok_or_else(|| format!("unknown driver {driver_id}"))?;
         let info = driver
             .discover()
             .into_iter()
@@ -190,7 +185,10 @@ mod live {
                 Ok(m) => {
                     println!("   {} media, e.g.:", m.len());
                     for x in m.iter().take(4) {
-                        println!("     {} '{}' {}dpi {}x{} dots border {}/{}", x.id, x.name, x.dpi, x.printable_width, x.printable_length, x.border_across, x.border_feed);
+                        println!(
+                            "     {} '{}' {}dpi {}x{} dots border {}/{}",
+                            x.id, x.name, x.dpi, x.printable_width, x.printable_length, x.border_across, x.border_feed
+                        );
                     }
                 }
                 Err(e) => println!("   media error: {e}"),

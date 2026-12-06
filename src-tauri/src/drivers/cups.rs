@@ -96,11 +96,8 @@ fn parse_pwg(keyword: &str) -> Option<(String, i32, i32)> {
     let class = parts.next()?;
     let name = parts.next()?;
     let dims = parts.next()?;
-    let (scale, dims) = if let Some(d) = dims.strip_suffix("mm") {
-        (100.0, d)
-    } else {
-        (2540.0, dims.strip_suffix("in")?)
-    };
+    let (scale, dims) =
+        if let Some(d) = dims.strip_suffix("mm") { (100.0, d) } else { (2540.0, dims.strip_suffix("in")?) };
     let (w, h) = dims.split_once('x')?;
     let w = (w.parse::<f64>().ok()? * scale).round() as i32;
     let h = (h.parse::<f64>().ok()? * scale).round() as i32;
@@ -157,9 +154,8 @@ fn queue_media(queue: &str) -> DResult<(Vec<CupsMedia>, Attrs)> {
     let mut out: Vec<CupsMedia> = Vec::new();
     let cols = attrs.get("media-col-database").map(members).unwrap_or_default();
     for col in cols.into_iter().filter_map(media_col) {
-        let Some((kw, label, ..)) = keywords
-            .iter()
-            .find(|(_, _, w, h)| (w - col.x).abs() <= 5 && (h - col.y).abs() <= 5)
+        let Some((kw, label, ..)) =
+            keywords.iter().find(|(_, _, w, h)| (w - col.x).abs() <= 5 && (h - col.y).abs() <= 5)
         else {
             continue;
         };
@@ -245,7 +241,8 @@ impl Driver for Cups {
     fn status(&self, printer: &PrinterInfo) -> DResult<PrinterStatus> {
         let (media, attrs) = queue_media(queue(printer))?;
         let ready = ready_media(&attrs);
-        let found = ready.and_then(|r| media.iter().find(|m| (m.col.x - r.x).abs() <= 50 && (m.col.y - r.y).abs() <= 50));
+        let found =
+            ready.and_then(|r| media.iter().find(|m| (m.col.x - r.x).abs() <= 50 && (m.col.y - r.y).abs() <= 50));
         let state = ipp_attrs(queue(printer), &["printer-state", "printer-state-reasons", "printer-make-and-model"])?;
         let mut errors: Vec<String> = state
             .get("printer-state-reasons")
@@ -301,12 +298,7 @@ impl Driver for Cups {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("could not run lp: {e}"))?;
-        child
-            .stdin
-            .take()
-            .expect("piped stdin")
-            .write_all(&pdf)
-            .map_err(|e| e.to_string())?;
+        child.stdin.take().expect("piped stdin").write_all(&pdf).map_err(|e| e.to_string())?;
         let out = child.wait_with_output().map_err(|e| e.to_string())?;
         if !out.status.success() {
             return Err(format!("lp failed: {}", String::from_utf8_lossy(&out.stderr).trim()));

@@ -1,0 +1,70 @@
+name: Release
+
+# Pushing a tag like v1.2.0 (see docs/RELEASING.md) builds the Linux packages and
+# creates a draft GitHub release with them. Publish the draft by hand after checking it.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build packages
+    needs: ci
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        run: scripts/release.sh --verify "${TAG#v}"
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo scripts/setup-system.sh --deps-only
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build deb, rpm and AppImage
+        run: npm run tauri build -- --ci
+
+      - name: Collect artifacts
+        run: |
+          mkdir dist
+          cp target/release/bundle/deb/*.deb \
+             target/release/bundle/rpm/*.rpm \
+             target/release/bundle/appimage/*.AppImage dist/
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Release notes from CHANGELOG.md
+        run: scripts/release.sh --notes "${TAG#v}" > notes.md
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=
+          case "$TAG" in *-*) prerelease=--prerelease ;; esac
+          gh release create "$TAG" dist/* \
+            --draft $prerelease \
+            --title "Labelfoundry ${TAG#v}" \
+            --notes-file notes.md \
+            --verify-tag

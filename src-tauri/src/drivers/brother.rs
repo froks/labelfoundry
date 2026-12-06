@@ -132,8 +132,6 @@ impl Driver for BrotherQl {
         let bitmap = Bitmap { width: job.raster.width, height: job.raster.height, data: job.raster.data.clone() };
         let q = Job::new(media, &bitmap, opts).map_err(|e| e.to_string())?;
         let _guard = self.lock.lock().map_err(|e| e.to_string())?;
-        self.open(printer)?
-            .print(&q, |done, total| progress(done as u32, total as u32))
-            .map_err(|e| e.to_string())
+        self.open(printer)?.print(&q, |done, total| progress(done as u32, total as u32)).map_err(|e| e.to_string())
     }
 }

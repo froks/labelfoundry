@@ -1,0 +1,2 @@
+# Labelfoundry: let the logged-in desktop user talk to Brother label printers (USB vendor 04f9)
+SUBSYSTEM=="usbmisc", KERNEL=="lp*", ATTRS{idVendor}=="04f9", TAG+="uaccess"

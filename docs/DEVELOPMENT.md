@@ -45,6 +45,9 @@ finished 1-bit image to the backend. Drivers never deal with fonts, shapes or la
 | `src/lib/components/` | Properties panel, number field. |
 | `src/routes/+page.svelte` | The application window. |
 | `scripts/setup-system.sh` | Build dependencies and udev rule. |
+| `scripts/release.sh` | Version bump, changelog and tag for a release ([RELEASING.md](RELEASING.md)). |
+| `packaging/linux/` | udev rule and post-install script shipped in the `.deb` and `.rpm`. |
+| `.github/workflows/` | CI (`ci.yml`) and release builds (`release.yml`). |
 
 ## Coordinates and orientation
 
@@ -121,7 +124,12 @@ Notes:
 ```sh
 cargo test --workspace     # unit tests: protocol bytes, status parsing, media table, PDF, CUPS parsing
 npm run check              # type check
+cargo fmt --all            # formatting; CI fails on unformatted code
 ```
+
+CI (`.github/workflows/ci.yml`) runs the type check, rustfmt, clippy with `-D warnings` and
+the tests on every push to `main` and every pull request. Add user-visible changes to the
+*Unreleased* section of [CHANGELOG.md](../CHANGELOG.md) in the same pull request.
 
 Tests that touch real hardware are marked `#[ignore]` and never print:
 
