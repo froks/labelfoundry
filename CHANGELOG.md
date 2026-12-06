@@ -19,6 +19,8 @@ All notable changes to Labelfoundry are listed here. The format follows
 - `.lfy` label files and autosave.
 - Paste images (e.g. screenshots) and text from other apps with Ctrl+V. Objects copied in
   Labelfoundry go to the system clipboard, so they can also be pasted into another window.
+- Context menu on right click: cut, copy, paste, duplicate, edit, arrange, lock and delete
+  objects; paste or add objects at the pointer. Ctrl+X cuts.
 - Image modes *Photo* (dither), *Logo* (threshold) and *Screenshot* (adaptive threshold that
   keeps small and grey text, thin lines and light borders). New images get the mode and
   threshold that suit them, and are resampled with area averaging, not plain scaling.
