@@ -11,6 +11,8 @@ export interface EditorCallbacks {
   /** Right click: the object under the pointer (already selected) or null, the position on
    *  the label in design dots, and the pointer position in the window. */
   onContextMenu(id: string | null, at: { x: number; y: number }, client: { x: number; y: number }): void;
+  /** The user tried to drag a locked object. */
+  onLockedDrag?(id: string): void;
 }
 
 const SNAP_PX = 7;
@@ -27,6 +29,10 @@ export class Editor {
   private hoverBox = new Konva.Rect({ stroke: ACCENT, strokeWidth: 1, strokeScaleEnabled: false, listening: false, visible: false });
   private hovered: string | null = null;
   private dragging = false;
+  /** Pointer pressed on a locked object: where, to notice a drag attempt. */
+  private lockedPress: { id: string; x: number; y: number; told: boolean } | null = null;
+  /** "Locked" badge above a selected locked object, drawn at a constant screen size. */
+  private lockBadge = new Konva.Label({ listening: false, visible: false });
   private mask = new Konva.Group({ listening: false });
   private nodes = new Map<string, Konva.Shape>();
   private applied = new Map<string, string>();
@@ -61,7 +67,9 @@ export class Editor {
       ignoreStroke: true,
       flipEnabled: false,
     });
-    this.ui.add(this.mask, this.hoverBox, this.guides, this.tr);
+    this.lockBadge.add(new Konva.Tag({ fill: '#5b6472', cornerRadius: 4 }));
+    this.lockBadge.add(new Konva.Text({ text: '🔒 Locked', fontSize: 11, padding: 4, fill: '#fff', fontFamily: 'sans-serif' }));
+    this.ui.add(this.mask, this.hoverBox, this.guides, this.tr, this.lockBadge);
     this.stage.add(this.bg, this.layer, this.ui);
 
     this.stage.on('mousedown touchstart', (e) => {
@@ -70,6 +78,22 @@ export class Editor {
     this.layer.on('mousedown touchstart', (e) => {
       const id = e.target.id();
       if (id) this.cb.onSelect(id);
+      const p = this.stage.getPointerPosition();
+      this.lockedPress = id && this.items.get(id)?.locked && p ? { id, x: p.x, y: p.y, told: false } : null;
+    });
+    // Dragging a locked object does nothing; say why instead of silently ignoring it.
+    this.stage.on('mousemove touchmove', () => {
+      const lp = this.lockedPress;
+      const p = this.stage.getPointerPosition();
+      if (!lp || lp.told || !p || Math.hypot(p.x - lp.x, p.y - lp.y) < 5) return;
+      lp.told = true;
+      this.stage.container().style.cursor = 'not-allowed';
+      this.cb.onLockedDrag?.(lp.id);
+    });
+    this.stage.on('mouseup touchend', () => {
+      if (!this.lockedPress) return;
+      this.lockedPress = null;
+      this.updateHover();
     });
     // A click selects; a double click on text edits it.
     this.layer.on('dblclick dbltap', (e) => {
@@ -215,6 +239,7 @@ export class Editor {
   private applyZoom(z: number) {
     this.zoom = z;
     this.stage.scale({ x: z, y: z });
+    this.placeLockBadge();
     this.position();
     this.onZoom(z);
   }
@@ -260,6 +285,8 @@ export class Editor {
         offsetY: -r.y,
         width: r.width,
         height: r.height,
+        stroke: item.locked ? '#8a93a0' : ACCENT,
+        dash: item.locked ? [4, 3] : [],
         visible: !selected && !this.dragging,
       });
     }
@@ -304,6 +331,7 @@ export class Editor {
     this.editing = { id, ta, node, done: cb.onDone ?? (() => {}) };
     node.visible(false);
     this.tr.visible(false);
+    this.placeLockBadge();
     this.updateHover();
     this.layer.batchDraw();
     this.ui.batchDraw();
@@ -333,6 +361,7 @@ export class Editor {
     e.ta.remove();
     e.node.visible(true);
     this.tr.visible(true);
+    this.placeLockBadge();
     this.updateHover();
     this.layer.batchDraw();
     this.ui.batchDraw();
@@ -429,6 +458,7 @@ export class Editor {
     const item = this.selected ? this.items.get(this.selected) : undefined;
     if (!node || !item) {
       this.tr.nodes([]);
+      this.lockBadge.visible(false);
       this.ui.batchDraw();
       return;
     }
@@ -461,7 +491,21 @@ export class Editor {
     });
     this.tr.nodes([node]);
     this.tr.moveToTop();
+    this.placeLockBadge();
     this.ui.batchDraw();
+  }
+
+  private placeLockBadge() {
+    const node = this.selected ? this.nodes.get(this.selected) : undefined;
+    const item = this.selected ? this.items.get(this.selected) : undefined;
+    if (!node || !item?.locked || this.editing) {
+      this.lockBadge.visible(false);
+      return;
+    }
+    const r = node.getClientRect({ relativeTo: this.layer });
+    const k = 1 / this.zoom;
+    this.lockBadge.setAttrs({ x: r.x, y: r.y - (this.lockBadge.height() + 4) * k, scaleX: k, scaleY: k, visible: true });
+    this.lockBadge.moveToTop();
   }
 
   /** Text: stretching from the sides changes the box width rather than squashing the glyphs. */
