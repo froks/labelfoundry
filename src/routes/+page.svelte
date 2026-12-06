@@ -2,8 +2,8 @@
   import { onMount, tick, untrack } from 'svelte';
   import { open as openDialog, save as saveDialog, ask } from '@tauri-apps/plugin-dialog';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import * as api from '$lib/api';
-  import { Editor } from '$lib/editor';
+  import * as api from '#lib/api.ts';
+  import { Editor } from '#lib/editor.ts';
   import {
     geometry,
     defaultAlongTape,
@@ -13,12 +13,12 @@
     lengthRangeMm,
     lengthMmForDesign,
     matchMedia,
-  } from '$lib/geometry';
-  import { newDoc, newItem, newId, parseDoc, ITEM_LABELS } from '$lib/doc';
-  import { snapQrSize } from '$lib/nodes';
-  import { renderLabel, toBase64, type RenderedLabel } from '$lib/render';
-  import Properties from '$lib/components/Properties.svelte';
-  import NumField from '$lib/components/NumField.svelte';
+  } from '#lib/geometry.ts';
+  import { newDoc, newItem, newId, parseDoc, ITEM_LABELS } from '#lib/doc.ts';
+  import { snapQrSize } from '#lib/nodes.ts';
+  import { renderLabel, toBase64, type RenderedLabel } from '#lib/render.ts';
+  import Properties from '#lib/components/Properties.svelte';
+  import NumField from '#lib/components/NumField.svelte';
   import type {
     Item,
     ItemType,
@@ -29,7 +29,7 @@
     PrinterInfo,
     PrinterStatus,
     QrItem,
-  } from '$lib/types';
+  } from '#lib/types.ts';
 
   // ------------------------------------------------------------ state
 
