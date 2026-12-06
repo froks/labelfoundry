@@ -208,9 +208,20 @@
 
   // ------------------------------------------------------------ items
 
+  const LOCKED_HINT = 'This object is locked. Right-click it and choose Unlock, or untick “Locked”, to change it.';
+
+  /** True (and tells the user) if `item` is locked and must not be changed. */
+  function refuseLocked(item: Item | null | undefined): boolean {
+    if (!item?.locked) return false;
+    message = { kind: 'info', text: LOCKED_HINT };
+    return true;
+  }
+
   function updateItem(id: string, patch: Partial<Item>, key = '') {
     const item = doc.items.find((i) => i.id === id);
     if (!item) return;
+    // a locked object only accepts being unlocked
+    if (item.locked && Object.keys(patch).some((k) => k !== 'locked')) return void refuseLocked(item);
     checkpoint(key ? `${key}:${id}` : '');
     if (item.type === 'text' && item.autoWidth && 'autoWidth' in patch && !patch.autoWidth && !('width' in patch)) {
       // freeze the box at the width the text currently has
@@ -387,6 +398,7 @@
   }
 
   async function cutSelected() {
+    if (refuseLocked(selected)) return;
     await copySelected();
     deleteSelected();
   }
@@ -398,26 +410,41 @@
   /** Edit a text object in place on the canvas. */
   async function editText(id: string, selectAll = false) {
     selectedId = id;
+    if (refuseLocked(doc.items.find((i) => i.id === id))) return;
     await tick();
-    editor?.editText(id, { onInput: (text) => updateItem(id, { text } as Partial<Item>, 'text') }, selectAll);
+    editor?.editText(
+      id,
+      {
+        onInput: (text) => updateItem(id, { text } as Partial<Item>, 'text'),
+        // empty text is invisible: remove it, like other editors do
+        onDone: () => {
+          const it = doc.items.find((i) => i.id === id);
+          if (it?.type === 'text' && !it.text.trim()) {
+            doc.items = doc.items.filter((i) => i.id !== id);
+            if (selectedId === id) selectedId = null;
+          }
+        },
+      },
+      selectAll,
+    );
   }
 
   function openMenu(id: string | null, at: { x: number; y: number }, client: { x: number; y: number }) {
     const item = id ? doc.items.find((i) => i.id === id) : undefined;
     const entries: MenuEntry[] = item
       ? [
-          { label: 'Cut', shortcut: 'Ctrl+X', action: cutSelected },
+          { label: 'Cut', shortcut: 'Ctrl+X', disabled: item.locked, action: cutSelected },
           { label: 'Copy', shortcut: 'Ctrl+C', action: copySelected },
           { label: 'Paste', shortcut: 'Ctrl+V', action: () => paste() },
           { label: 'Duplicate', shortcut: 'Ctrl+D', action: () => duplicate() },
           'separator',
-          ...(item.type === 'text' ? [{ label: 'Edit text', action: () => editText(item.id) }] : []),
-          ...(item.type === 'image' ? [{ label: 'Replace image…', action: () => pickImage(item.id) }] : []),
-          { label: 'Bring to front', action: () => reorder(true) },
-          { label: 'Send to back', action: () => reorder(false) },
+          ...(item.type === 'text' ? [{ label: 'Edit text', disabled: item.locked, action: () => editText(item.id) }] : []),
+          ...(item.type === 'image' ? [{ label: 'Replace image…', disabled: item.locked, action: () => pickImage(item.id) }] : []),
+          { label: 'Bring to front', disabled: item.locked, action: () => reorder(true) },
+          { label: 'Send to back', disabled: item.locked, action: () => reorder(false) },
           { label: item.locked ? 'Unlock' : 'Lock', action: () => updateItem(item.id, { locked: !item.locked }) },
           'separator',
-          { label: 'Delete', shortcut: 'Del', danger: true, action: deleteSelected },
+          { label: 'Delete', shortcut: 'Del', danger: true, disabled: item.locked, action: deleteSelected },
         ]
       : [
           { label: 'Paste here', shortcut: 'Ctrl+V', action: () => paste(at) },
@@ -442,7 +469,7 @@
   }
 
   function deleteSelected() {
-    if (!selectedId) return;
+    if (!selectedId || refuseLocked(selected)) return;
     checkpoint();
     doc.items = doc.items.filter((i) => i.id !== selectedId);
     selectedId = null;
@@ -459,7 +486,7 @@
 
   function reorder(toFront: boolean) {
     const idx = doc.items.findIndex((i) => i.id === selectedId);
-    if (idx < 0) return;
+    if (idx < 0 || refuseLocked(doc.items[idx])) return;
     checkpoint();
     const [it] = doc.items.splice(idx, 1);
     if (toFront) doc.items.push(it);
@@ -467,7 +494,7 @@
   }
 
   function nudge(dx: number, dy: number) {
-    if (!selected || selected.locked) return;
+    if (!selected || refuseLocked(selected)) return;
     updateItem(selected.id, { x: selected.x + dx, y: selected.y + dy }, 'nudge');
   }
 
@@ -723,6 +750,7 @@
       onItemChanged: (id, patch) => updateItem(id, patch),
       onEditText: editText,
       onContextMenu: openMenu,
+      onLockedDrag: () => (message = { kind: 'info', text: LOCKED_HINT }),
     });
     ed.onZoom = (z) => (zoom = z);
     editor = ed;

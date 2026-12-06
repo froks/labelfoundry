@@ -45,13 +45,19 @@
   <div class="head">
     <h3>{ITEM_LABELS[item.type]}</h3>
     <div class="icons">
-      <button title="Bring to front" onclick={onFront}>⤒</button>
-      <button title="Send to back" onclick={onBack}>⤓</button>
+      <button title="Bring to front" onclick={onFront} disabled={!!item.locked}>⤒</button>
+      <button title="Send to back" onclick={onBack} disabled={!!item.locked}>⤓</button>
       <button title="Duplicate (Ctrl+D)" onclick={onDuplicate}>⧉</button>
-      <button title="Delete (Del)" class="danger" onclick={onDelete}>🗑</button>
+      <button title="Delete (Del)" class="danger" onclick={onDelete} disabled={!!item.locked}>🗑</button>
     </div>
   </div>
 
+  {#if item.locked}
+    <p class="locked-note">🔒 Locked. Untick “Locked” below to change it.</p>
+  {/if}
+
+  <!-- a locked object can't be changed: every control except "Locked" is disabled -->
+  <fieldset class="lockable" disabled={!!item.locked}>
   {#if item.type === 'text'}
     <section>
       <textarea
@@ -181,12 +187,36 @@
     </div>
     <div class="row">
       <NumField label="Rotation" unit="°" value={item.rotation} step={90} decimals={0} onchange={(v) => u({ rotation: ((v % 360) + 360) % 360 }, 'rot')} />
-      <label class="check"><input type="checkbox" checked={!!item.locked} onchange={(e) => u({ locked: checked(e) }, 'lock')} /> Locked</label>
     </div>
+  </section>
+  </fieldset>
+
+  <section>
+    <label class="check" title="Protect this object from changes: it can still be selected and copied">
+      <input type="checkbox" checked={!!item.locked} onchange={(e) => u({ locked: checked(e) }, 'lock')} /> Locked
+    </label>
   </section>
 </div>
 
 <style>
+  .lockable {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: contents;
+  }
+  .lockable:disabled :global(*) {
+    cursor: not-allowed;
+  }
+  .locked-note {
+    margin: 0 0 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #eef0f3;
+    color: #4a5260;
+    font-size: 12px;
+  }
   .props {
     display: flex;
     flex-direction: column;

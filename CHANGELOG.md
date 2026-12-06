@@ -21,6 +21,9 @@ All notable changes to Labelfoundry are listed here. The format follows
   Labelfoundry go to the system clipboard, so they can also be pasted into another window.
 - Type directly into text on the label: double-click it or press Enter.
   New text objects start in this mode.
+- Locked objects are read-only: they can't be moved, edited, reordered, cut or deleted until
+  unlocked. They show a dashed grey outline and a “Locked” badge, and trying to change one
+  explains how to unlock it. Empty text objects are removed when editing ends.
 - Hover feedback on the label: an open-hand cursor (closed while dragging) and a thin outline
   on objects you can drag, resize and rotate cursors on the handles.
 - Context menu on right click: cut, copy, paste, duplicate, edit, arrange, lock and delete
