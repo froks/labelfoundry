@@ -62,7 +62,7 @@ prepare() {
   verify "$v" >/dev/null
   git add package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock CHANGELOG.md
   git commit --quiet -m "Release $tag"
-  git tag -a "$tag" -m "Labelfoundry $v"
+  git tag -a "$tag" -m "labelfoundry $v"
 
   echo
   echo "Created commit and tag $tag. Release notes:"

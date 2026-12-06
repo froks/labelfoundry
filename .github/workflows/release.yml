@@ -71,6 +71,6 @@ jobs:
           case "$TAG" in *-*) prerelease=--prerelease ;; esac
           gh release create "$TAG" dist/* \
             --draft $prerelease \
-            --title "Labelfoundry ${TAG#v}" \
+            --title "labelfoundry ${TAG#v}" \
             --notes-file notes.md \
             --verify-tag
