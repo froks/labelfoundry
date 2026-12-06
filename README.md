@@ -66,8 +66,8 @@ Download the `.deb`, `.rpm` or AppImage from the
 [latest release](https://github.com/froks/labelfoundry/releases/latest):
 
 ```sh
-sudo apt install ./Labelfoundry_*_amd64.deb      # Debian, Ubuntu
-sudo dnf install ./Labelfoundry-*.x86_64.rpm     # Fedora, openSUSE: zypper install
+sudo apt install ./labelfoundry_*_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./labelfoundry-*.x86_64.rpm     # Fedora, openSUSE: zypper install
 ```
 
 The `.deb` and `.rpm` also install a udev rule that lets you print to Brother printers over

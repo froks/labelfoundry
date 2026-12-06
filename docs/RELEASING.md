@@ -46,7 +46,8 @@ The `brother-ql` crate has its own version and isn't bumped by app releases.
 4. The tag starts `.github/workflows/release.yml`, which:
    - runs the full CI checks;
    - checks that the tag matches the version in every file (`release.sh --verify`);
-   - builds the `.deb`, `.rpm` and AppImage on Ubuntu 24.04;
+   - builds the `.deb`, `.rpm` and AppImage on Ubuntu 24.04 and names them in lower case
+     (`labelfoundry_1.2.0_amd64.deb`, `labelfoundry-1.2.0-1.x86_64.rpm`, …);
    - writes `SHA256SUMS`;
    - creates a **draft** GitHub release with the packages, using the changelog section as
      the release notes.

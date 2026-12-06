@@ -6,6 +6,10 @@ All notable changes to Labelfoundry are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Release files are named in lower case, e.g. `labelfoundry_<version>_amd64.deb`.
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
