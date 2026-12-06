@@ -101,6 +101,7 @@ Full instructions, including release builds and packages, are in
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Print |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Undo / redo |
 | <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> / <kbd>D</kbd> | Cut, copy, paste, duplicate. Paste also takes images (e.g. screenshots) and text from other apps. |
+| Double-click text, or <kbd>Enter</kbd> | Type directly into the text on the label (<kbd>Esc</kbd> or <kbd>Ctrl</kbd>+<kbd>Enter</kbd> finishes) |
 | Right click | Context menu: edit, arrange and lock objects; paste or add objects at the pointer |
 | <kbd>Del</kbd> | Delete the selected object |
 | Arrow keys | Nudge 0.5 mm (<kbd>Shift</kbd>: 5 mm) |
