@@ -34,9 +34,11 @@ after the existing ones. You can also set a fixed length.
 </p>
 
 **Print what you see.** The preview shows the exact black-and-white dots that will be
-printed, at the printer's resolution. Photos are dithered and logos are thresholded, and you
-can adjust either. Each printer shows its own print options in the print bar: copies, auto
-cut, *cut every N labels*, *cut at end*, speed or quality, and so on.
+printed, at the printer's resolution. Images are converted for the kind of picture: photos are
+dithered, logos thresholded, and screenshots keep their text and thin lines. Labelfoundry
+picks the mode and threshold automatically, and you can change both. Each printer shows its
+own print options in the print bar: copies, auto cut, *cut every N labels*, *cut at end*,
+speed or quality, and so on.
 
 **Keep your work.** Labels are saved as `.lfy` files (plain JSON). The current design is
 also saved automatically, so it's still there after a restart. A label designed for one

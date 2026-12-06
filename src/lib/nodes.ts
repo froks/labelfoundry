@@ -2,6 +2,7 @@ import Konva from 'konva';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 import { PT_TO_DOTS } from './geometry';
+import { luminance, resample, toMono, type MonoMode } from './imaging';
 import type { BarcodeItem, ImageItem, Item, QrItem } from './types';
 
 const BLACK = '#000';
@@ -29,35 +30,27 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
  * Reads `monoMode`, `monoThreshold` and `monoInvert` from the node.
  */
 export function MonoFilter(this: Konva.Node, imageData: ImageData) {
-  const mode = this.getAttr('monoMode') ?? 'dither';
-  const threshold = this.getAttr('monoThreshold') ?? 128;
-  const invert = !!this.getAttr('monoInvert');
+  const mode: MonoMode = this.getAttr('monoMode') ?? 'dither';
+  const threshold: number = this.getAttr('monoThreshold') ?? 128;
   const { data, width, height } = imageData;
-  const lum = new Float32Array(width * height);
-  for (let i = 0; i < width * height; i++) {
-    const a = data[i * 4 + 3] / 255;
-    let l = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) * a + 255 * (1 - a);
-    if (invert) l = 255 - l;
-    lum[i] = l;
+  const bits = toMono(luminance(data, !!this.getAttr('monoInvert')), width, height, mode, threshold);
+  for (let i = 0; i < bits.length; i++) {
+    data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = 0;
+    data[i * 4 + 3] = bits[i] ? 255 : 0;
   }
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      const old = lum[i];
-      const black = old < threshold;
-      if (mode === 'dither') {
-        const err = old - (black ? 0 : 255);
-        if (x + 1 < width) lum[i + 1] += (err * 7) / 16;
-        if (y + 1 < height) {
-          if (x > 0) lum[i + width - 1] += (err * 3) / 16;
-          lum[i + width] += (err * 5) / 16;
-          if (x + 1 < width) lum[i + width + 1] += err / 16;
-        }
-      }
-      data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = 0;
-      data[i * 4 + 3] = black ? 255 : 0;
-    }
-  }
+}
+
+/** Resampled copies of images at the size they're drawn, most recently used last. */
+const scaledCache = new Map<string, HTMLCanvasElement>();
+
+function scaledImage(src: string, img: HTMLImageElement, w: number, h: number): HTMLCanvasElement {
+  const key = `${w}x${h}:${src.length}:${src.slice(-64)}:${src.slice(0, 96)}`;
+  let c = scaledCache.get(key);
+  if (c) scaledCache.delete(key);
+  else c = resample(img, w, h);
+  scaledCache.set(key, c);
+  if (scaledCache.size > 24) scaledCache.delete(scaledCache.keys().next().value!);
+  return c;
 }
 
 // ---------------------------------------------------------------- codes
@@ -233,8 +226,14 @@ async function applyImage(node: Konva.Image, item: ImageItem, cacheFilters: bool
   } catch {
     img = undefined;
   }
+  // With filters, hand Konva the image already scaled to one pixel per cached pixel, so it
+  // draws 1:1 instead of resampling with the canvas's low-quality default.
+  const drawn =
+    img && cacheFilters
+      ? scaledImage(item.src, img, Math.round(item.width * pixelRatio), Math.round(item.height * pixelRatio))
+      : img;
   node.setAttrs({
-    image: img,
+    image: drawn,
     width: item.width,
     height: item.height,
     monoMode: item.mode,

@@ -123,13 +123,16 @@
     <section>
       <button class="wide" onclick={onReplaceImage}>Replace image…</button>
       <div class="seg">
-        <button class:on={item.mode === 'dither'} onclick={() => u({ mode: 'dither' }, 'mode')}>Dither (photos)</button>
-        <button class:on={item.mode === 'threshold'} onclick={() => u({ mode: 'threshold' }, 'mode')}>Threshold (logos)</button>
+        <button class:on={item.mode === 'dither'} onclick={() => u({ mode: 'dither' }, 'mode')} title="Dithering: shades of grey as dot patterns. For photos.">Photo</button>
+        <button class:on={item.mode === 'threshold'} onclick={() => u({ mode: 'threshold' }, 'mode')} title="Hard threshold: darker than the threshold prints black. For logos and line art.">Logo</button>
+        <button class:on={item.mode === 'adaptive'} onclick={() => u({ mode: 'adaptive' }, 'mode')} title="Keeps text, thin lines and light borders by comparing each pixel with its surroundings. For screenshots.">Screenshot</button>
       </div>
-      <label class="col">
-        <span class="lbl">Brightness threshold: {item.threshold}</span>
-        <input type="range" min="10" max="245" value={item.threshold} oninput={(e) => u({ threshold: +str(e) }, 'thr')} />
-      </label>
+      {#if item.mode !== 'adaptive'}
+        <label class="col">
+          <span class="lbl">Brightness threshold: {item.threshold}</span>
+          <input type="range" min="10" max="245" value={item.threshold} oninput={(e) => u({ threshold: +str(e) }, 'thr')} />
+        </label>
+      {/if}
       <label class="check"><input type="checkbox" checked={item.invert} onchange={(e) => u({ invert: checked(e) }, 'inv')} /> Invert</label>
     </section>
   {:else if item.type === 'rect' || item.type === 'ellipse'}

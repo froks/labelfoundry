@@ -97,7 +97,7 @@ export interface ImageItem extends Base {
   src: string; // data URL
   width: number;
   height: number;
-  mode: 'dither' | 'threshold';
+  mode: 'dither' | 'threshold' | 'adaptive';
   threshold: number; // 0..255
   invert: boolean;
 }

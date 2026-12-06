@@ -16,6 +16,7 @@
   } from '#lib/geometry.ts';
   import { newDoc, newItem, newId, parseDoc, ITEM_LABELS } from '#lib/doc.ts';
   import { snapQrSize } from '#lib/nodes.ts';
+  import { analyseImage, resample } from '#lib/imaging.ts';
   import { renderLabel, toBase64, type RenderedLabel } from '#lib/render.ts';
   import Properties from '#lib/components/Properties.svelte';
   import NumField from '#lib/components/NumField.svelte';
@@ -278,8 +279,7 @@
       r.onerror = () => reject(r.error);
       r.readAsDataURL(file);
     });
-    // Logos (few colours, transparency) usually look better thresholded than dithered.
-    await placeImage(src, /png|svg|gif/.test(file.type) ? 'threshold' : 'dither', imageTarget);
+    await placeImage(src, 'file', imageTarget);
   }
 
   /** Larger images are scaled down before they're stored: more pixels than this never reach
@@ -287,7 +287,7 @@
   const MAX_IMAGE_PX = 2400;
 
   /** Add an image from a data URL, or put it into the image item `replaceId`. */
-  async function placeImage(src: string, mode: 'dither' | 'threshold', replaceId: string | null = null) {
+  async function placeImage(src: string, origin: 'file' | 'clipboard', replaceId: string | null = null) {
     if (!geom) return;
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
@@ -304,11 +304,7 @@
     const big = Math.max(nw, nh);
     if (big > MAX_IMAGE_PX && !src.startsWith('data:image/svg')) {
       const k = MAX_IMAGE_PX / big;
-      const c = document.createElement('canvas');
-      c.width = Math.round(nw * k);
-      c.height = Math.round(nh * k);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-      src = c.toDataURL('image/png');
+      src = resample(img, nw * k, nh * k).toDataURL('image/png');
     }
     if (replaceId) {
       const old = doc.items.find((i) => i.id === replaceId);
@@ -319,14 +315,16 @@
       }
       return;
     }
-    // Fit into the label; with auto length only the tape width limits the size.
+    // One image pixel per printer dot when it fits (sharpest, e.g. for screenshots), otherwise
+    // scaled to the printable area; with auto length only the tape width limits the size.
     const g = geom;
-    const fitW = autoLength && g.alongTape ? Infinity : g.designW * 0.8;
-    const fitH = autoLength && !g.alongTape ? Infinity : g.designH * 0.8;
+    const fitW = autoLength && g.alongTape ? Infinity : g.designW;
+    const fitH = autoLength && !g.alongTape ? Infinity : g.designH;
     const s = Math.min(1, fitW / nw, fitH / nh);
     const width = Math.max(4, Math.round(nw * s));
     const height = Math.max(4, Math.round(nh * s));
-    await addItem('image', { src, width, height, mode } as Partial<Item>);
+    const { mode, threshold } = analyseImage(img, origin === 'clipboard');
+    await addItem('image', { src, width, height, mode, threshold } as Partial<Item>);
   }
 
   // ------------------------------------------------------------ clipboard
@@ -362,7 +360,7 @@
     } catch (err) {
       if (!clipboard) message = { kind: 'error', text: `Could not read the clipboard: ${err}` };
     }
-    if (c?.kind === 'image') return placeImage(c.dataUrl, 'threshold');
+    if (c?.kind === 'image') return placeImage(c.dataUrl, 'clipboard');
     if (c?.kind === 'text') {
       const item = copiedItem(c.text);
       if (item) return duplicate(item);
