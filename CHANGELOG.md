@@ -25,7 +25,7 @@ All notable changes to Labelfoundry are listed here. The format follows
   unlocked. They show a dashed grey outline and a “Locked” badge, and trying to change one
   explains how to unlock it. Empty text objects are removed when editing ends.
 - Hover feedback on the label: an open-hand cursor (closed while dragging) and a thin outline
-  on objects you can drag, resize and rotate cursors on the handles.
+  on objects you can drag; resize and rotate cursors on the handles.
 - Context menu on right click: cut, copy, paste, duplicate, edit, arrange, lock and delete
   objects; paste or add objects at the pointer. Ctrl+X cuts.
 - Image modes *Photo* (dither), *Logo* (threshold) and *Screenshot* (adaptive threshold that
