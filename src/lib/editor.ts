@@ -8,6 +8,9 @@ export interface EditorCallbacks {
   /** A finished drag/transform. The patch should be committed to the document (with undo). */
   onItemChanged(id: string, patch: Partial<Item>): void;
   onEditText(id: string): void;
+  /** Right click: the object under the pointer (already selected) or null, the position on
+   *  the label in design dots, and the pointer position in the window. */
+  onContextMenu(id: string | null, at: { x: number; y: number }, client: { x: number; y: number }): void;
 }
 
 const SNAP_PX = 7;
@@ -66,6 +69,16 @@ export class Editor {
     this.layer.on('dblclick dbltap', (e) => {
       const t = e.target as Konva.Node;
       if (t.getAttr('itemType') === 'text') this.cb.onEditText(t.id());
+    });
+    this.stage.on('contextmenu', (e) => {
+      e.evt.preventDefault();
+      const t = e.target as Konva.Node;
+      let id: string | null = null;
+      if (t.getLayer() === this.layer) id = t.id() || null;
+      else if (t.getLayer() === this.ui && this.selected) id = this.selected; // transformer handles
+      if (id) this.cb.onSelect(id);
+      const p = this.layer.getRelativePointerPosition() ?? { x: 0, y: 0 };
+      this.cb.onContextMenu(id, { x: Math.round(p.x), y: Math.round(p.y) }, { x: e.evt.clientX, y: e.evt.clientY });
     });
     this.layer.on('dragmove', (e) => this.snap(e.target as Konva.Shape));
     this.layer.on('dragend', (e) => {

@@ -20,6 +20,7 @@
   import { renderLabel, toBase64, type RenderedLabel } from '#lib/render.ts';
   import Properties from '#lib/components/Properties.svelte';
   import NumField from '#lib/components/NumField.svelte';
+  import ContextMenu, { type MenuEntry } from '#lib/components/ContextMenu.svelte';
   import type {
     Item,
     ItemType,
@@ -222,7 +223,9 @@
     Object.assign(item, patch);
   }
 
-  async function addItem(type: ItemType, extra: Partial<Item> = {}) {
+  /** Add an object. `at` puts its top-left corner there (design dots), e.g. from the context
+   *  menu; otherwise it's centred, or appended after the content with auto length. */
+  async function addItem(type: ItemType, extra: Partial<Item> = {}, at?: { x: number; y: number }) {
     if (!geom || !editor) return;
     const auto = autoLength;
     const g = geom;
@@ -241,7 +244,13 @@
     await editor.sync($state.snapshot(doc.items) as Item[]);
     const size = editor.measure(item.id);
     const live = doc.items.find((i) => i.id === item.id);
-    if (size && live) {
+    if (live && at) {
+      // at the pointer, but kept on the label (auto length grows it along the tape anyway)
+      const fit = (v: number, room: number, grows: boolean) =>
+        grows || !size ? v : Math.max(0, Math.min(v, room));
+      live.x = Math.round(fit(at.x, g.designW - (size?.width ?? 0), auto && g.alongTape));
+      live.y = Math.round(fit(at.y, g.designH - (size?.height ?? 0), auto && !g.alongTape));
+    } else if (size && live) {
       if (auto) {
         // append after the existing content along the tape, centred across it
         const start = existing ? (g.alongTape ? existing.maxX : existing.maxY) + AUTO_GAP : AUTO_GAP;
@@ -264,8 +273,11 @@
     }
   }
 
-  function pickImage(replaceId: string | null = null) {
+  let imageAt: { x: number; y: number } | undefined;
+
+  function pickImage(replaceId: string | null = null, at?: { x: number; y: number }) {
     imageTarget = replaceId;
+    imageAt = at;
     fileInput.value = '';
     fileInput.click();
   }
@@ -279,7 +291,7 @@
       r.onerror = () => reject(r.error);
       r.readAsDataURL(file);
     });
-    await placeImage(src, 'file', imageTarget);
+    await placeImage(src, 'file', imageTarget, imageAt);
   }
 
   /** Larger images are scaled down before they're stored: more pixels than this never reach
@@ -287,7 +299,12 @@
   const MAX_IMAGE_PX = 2400;
 
   /** Add an image from a data URL, or put it into the image item `replaceId`. */
-  async function placeImage(src: string, origin: 'file' | 'clipboard', replaceId: string | null = null) {
+  async function placeImage(
+    src: string,
+    origin: 'file' | 'clipboard',
+    replaceId: string | null = null,
+    at?: { x: number; y: number },
+  ) {
     if (!geom) return;
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
@@ -324,7 +341,7 @@
     const width = Math.max(4, Math.round(nw * s));
     const height = Math.max(4, Math.round(nh * s));
     const { mode, threshold } = analyseImage(img, origin === 'clipboard');
-    await addItem('image', { src, width, height, mode, threshold } as Partial<Item>);
+    await addItem('image', { src, width, height, mode, threshold } as Partial<Item>, at);
   }
 
   // ------------------------------------------------------------ clipboard
@@ -353,20 +370,75 @@
 
   /** Paste from the system clipboard: an image becomes an image object, text a text object,
    *  and objects copied in Labelfoundry are pasted as they were. */
-  async function paste() {
+  async function paste(at?: { x: number; y: number }) {
     let c: api.ClipboardContent | null = null;
     try {
       c = await api.clipboardRead();
     } catch (err) {
       if (!clipboard) message = { kind: 'error', text: `Could not read the clipboard: ${err}` };
     }
-    if (c?.kind === 'image') return placeImage(c.dataUrl, 'clipboard');
+    if (c?.kind === 'image') return placeImage(c.dataUrl, 'clipboard', null, at);
     if (c?.kind === 'text') {
       const item = copiedItem(c.text);
-      if (item) return duplicate(item);
-      return addItem('text', { text: c.text.replace(/\r\n?/g, '\n').trim() } as Partial<Item>);
+      if (item) return duplicate(item, at);
+      return addItem('text', { text: c.text.replace(/\r\n?/g, '\n').trim() } as Partial<Item>, at);
     }
-    if (clipboard) duplicate(clipboard);
+    if (clipboard) duplicate(clipboard, at);
+  }
+
+  async function cutSelected() {
+    await copySelected();
+    deleteSelected();
+  }
+
+  // ------------------------------------------------------------ context menu
+
+  let menu = $state<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
+
+  async function editText(id: string) {
+    selectedId = id;
+    await tick();
+    textArea?.focus();
+    textArea?.select();
+  }
+
+  function openMenu(id: string | null, at: { x: number; y: number }, client: { x: number; y: number }) {
+    const item = id ? doc.items.find((i) => i.id === id) : undefined;
+    const entries: MenuEntry[] = item
+      ? [
+          { label: 'Cut', shortcut: 'Ctrl+X', action: cutSelected },
+          { label: 'Copy', shortcut: 'Ctrl+C', action: copySelected },
+          { label: 'Paste', shortcut: 'Ctrl+V', action: () => paste() },
+          { label: 'Duplicate', shortcut: 'Ctrl+D', action: () => duplicate() },
+          'separator',
+          ...(item.type === 'text' ? [{ label: 'Edit text', action: () => editText(item.id) }] : []),
+          ...(item.type === 'image' ? [{ label: 'Replace image…', action: () => pickImage(item.id) }] : []),
+          { label: 'Bring to front', action: () => reorder(true) },
+          { label: 'Send to back', action: () => reorder(false) },
+          { label: item.locked ? 'Unlock' : 'Lock', action: () => updateItem(item.id, { locked: !item.locked }) },
+          'separator',
+          { label: 'Delete', shortcut: 'Del', danger: true, action: deleteSelected },
+        ]
+      : [
+          { label: 'Paste here', shortcut: 'Ctrl+V', action: () => paste(at) },
+          'separator',
+          ...TOOLS.map((t) => ({
+            label: `Add ${t.type === 'qr' ? 'QR code' : ITEM_LABELS[t.type].toLowerCase()} here${t.type === 'image' ? '…' : ''}`,
+            action: () => (t.type === 'image' ? pickImage(null, at) : addItem(t.type, {}, at)),
+          })),
+          'separator',
+          { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !undoCount, action: undo },
+          { label: 'Redo', shortcut: 'Ctrl+Shift+Z', disabled: !redoCount, action: redo },
+          { label: 'Zoom to fit', shortcut: 'Ctrl+0', action: () => editor?.fit() },
+        ];
+    menu = { x: client.x, y: client.y, entries };
+  }
+
+  /** The webview's own menu (Back, Reload, …) makes no sense here; text fields keep theirs.
+   *  Dev builds keep it everywhere for "Inspect Element". */
+  function onWindowContextMenu(e: MouseEvent) {
+    if (import.meta.env.DEV) return;
+    if (!(e.target as HTMLElement).closest('input, textarea, [contenteditable]')) e.preventDefault();
   }
 
   function deleteSelected() {
@@ -376,10 +448,11 @@
     selectedId = null;
   }
 
-  function duplicate(item: Item | null = selected) {
+  function duplicate(item: Item | null = selected, at?: { x: number; y: number }) {
     if (!item) return;
     checkpoint();
-    const copy = { ...$state.snapshot(item), id: newId(), x: item.x + 24, y: item.y + 24, locked: false } as Item;
+    const pos = at ?? { x: item.x + 24, y: item.y + 24 };
+    const copy = { ...$state.snapshot(item), id: newId(), ...pos, locked: false } as Item;
     doc.items.push(copy);
     selectedId = copy.id;
   }
@@ -622,6 +695,7 @@
     if (mod && k === 'y') return (e.preventDefault(), redo());
     if (mod && k === 'd') return (e.preventDefault(), duplicate());
     if (mod && k === 'c' && selected) return void copySelected();
+    if (mod && k === 'x' && selected) return void cutSelected();
     if (mod && k === 'v') return (e.preventDefault(), void paste());
     if (mod && (k === '=' || k === '+')) return (e.preventDefault(), editor?.setZoom(zoom * 1.2));
     if (mod && k === '-') return (e.preventDefault(), editor?.setZoom(zoom / 1.2));
@@ -646,12 +720,8 @@
     const ed = new Editor(canvasEl, {
       onSelect: (id) => (selectedId = id),
       onItemChanged: (id, patch) => updateItem(id, patch),
-      onEditText: async (id) => {
-        selectedId = id;
-        await tick();
-        textArea?.focus();
-        textArea?.select();
-      },
+      onEditText: editText,
+      onContextMenu: openMenu,
     });
     ed.onZoom = (z) => (zoom = z);
     editor = ed;
@@ -695,7 +765,11 @@
   ];
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} oncontextmenu={onWindowContextMenu} />
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} entries={menu.entries} onclose={() => (menu = null)} />
+{/if}
 
 <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={onImageFile} />
 
@@ -872,7 +946,7 @@
         <h4>Tips</h4>
         <ul class="tips">
           <li>Add objects from the left bar, drag them around, resize with the handles.</li>
-          <li>Double-click text to edit it.</li>
+          <li>Double-click text to edit it, right-click for more options.</li>
           <li><kbd>Ctrl</kbd>+<kbd>V</kbd> pastes images (e.g. screenshots) and text from other apps.</li>
           <li><kbd>Del</kbd> delete · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate · arrows nudge (Shift: 5 mm)</li>
           <li><kbd>Ctrl</kbd>+<kbd>P</kbd> prints, <kbd>Ctrl</kbd>+scroll zooms.</li>
