@@ -40,7 +40,8 @@ finished 1-bit image to the backend. Drivers never deal with fonts, shapes or la
 | `src/lib/geometry.ts` | Coordinate systems, label geometry, media matching. |
 | `src/lib/doc.ts` | Document and item defaults, file parsing. |
 | `src/lib/editor.ts` | Interactive canvas. |
-| `src/lib/nodes.ts` | Item → Konva shape, QR/barcode rendering, the image dithering filter. |
+| `src/lib/nodes.ts` | Item → Konva shape, QR/barcode rendering, the 1-bit image filter. |
+| `src/lib/imaging.ts` | Image resampling, black-and-white conversion (dither, threshold, adaptive) and automatic mode/threshold choice. |
 | `src/lib/render.ts` | Rendering to printer bitmap and preview. |
 | `src/lib/api.ts` | Typed wrappers for the Tauri commands. |
 | `src/lib/components/` | Properties panel, number field. |
