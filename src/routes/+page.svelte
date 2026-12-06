@@ -266,10 +266,10 @@
         live.y = Math.round((g.designH - size.height) / 2);
       }
     }
-    if (type === 'text') {
+    if (type === 'text' && !('text' in extra)) {
       await tick();
-      textArea?.focus();
-      textArea?.select();
+      await editor.sync($state.snapshot(doc.items) as Item[]);
+      await editText(item.id, true);
     }
   }
 
@@ -395,11 +395,11 @@
 
   let menu = $state<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
 
-  async function editText(id: string) {
+  /** Edit a text object in place on the canvas. */
+  async function editText(id: string, selectAll = false) {
     selectedId = id;
     await tick();
-    textArea?.focus();
-    textArea?.select();
+    editor?.editText(id, { onInput: (text) => updateItem(id, { text } as Partial<Item>, 'text') }, selectAll);
   }
 
   function openMenu(id: string | null, at: { x: number; y: number }, client: { x: number; y: number }) {
@@ -701,6 +701,7 @@
     if (mod && k === '-') return (e.preventDefault(), editor?.setZoom(zoom / 1.2));
     if (mod && k === '0') return (e.preventDefault(), editor?.fit());
     if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), deleteSelected());
+    if (e.key === 'Enter' && selected?.type === 'text') return (e.preventDefault(), void editText(selected.id));
     const step = e.shiftKey ? Math.round(DOTS_PER_MM * 5) : Math.round(DOTS_PER_MM / 2);
     const arrows: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0],
@@ -946,7 +947,7 @@
         <h4>Tips</h4>
         <ul class="tips">
           <li>Add objects from the left bar, drag them around, resize with the handles.</li>
-          <li>Double-click text to edit it, right-click for more options.</li>
+          <li>Double-click text (or press <kbd>Enter</kbd>) to type in it; right-click for more options.</li>
           <li><kbd>Ctrl</kbd>+<kbd>V</kbd> pastes images (e.g. screenshots) and text from other apps.</li>
           <li><kbd>Del</kbd> delete · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate · arrows nudge (Shift: 5 mm)</li>
           <li><kbd>Ctrl</kbd>+<kbd>P</kbd> prints, <kbd>Ctrl</kbd>+scroll zooms.</li>

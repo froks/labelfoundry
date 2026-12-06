@@ -23,6 +23,10 @@ export class Editor {
   private ui = new Konva.Layer();
   private tr: Konva.Transformer;
   private guides = new Konva.Group({ listening: false });
+  /** Thin outline around the object under the pointer: shows what a click or drag will grab. */
+  private hoverBox = new Konva.Rect({ stroke: ACCENT, strokeWidth: 1, strokeScaleEnabled: false, listening: false, visible: false });
+  private hovered: string | null = null;
+  private dragging = false;
   private mask = new Konva.Group({ listening: false });
   private nodes = new Map<string, Konva.Shape>();
   private applied = new Map<string, string>();
@@ -33,6 +37,7 @@ export class Editor {
   private resizeObs: ResizeObserver;
   private activeAnchor: string | null = null;
   private fitMode = true;
+  private editing: { id: string; ta: HTMLTextAreaElement; node: Konva.Text; done: () => void } | null = null;
   zoom = 1;
   onZoom: (z: number) => void = () => {};
 
@@ -56,7 +61,7 @@ export class Editor {
       ignoreStroke: true,
       flipEnabled: false,
     });
-    this.ui.add(this.mask, this.guides, this.tr);
+    this.ui.add(this.mask, this.hoverBox, this.guides, this.tr);
     this.stage.add(this.bg, this.layer, this.ui);
 
     this.stage.on('mousedown touchstart', (e) => {
@@ -66,6 +71,7 @@ export class Editor {
       const id = e.target.id();
       if (id) this.cb.onSelect(id);
     });
+    // A click selects; a double click on text edits it.
     this.layer.on('dblclick dbltap', (e) => {
       const t = e.target as Konva.Node;
       if (t.getAttr('itemType') === 'text') this.cb.onEditText(t.id());
@@ -80,8 +86,22 @@ export class Editor {
       const p = this.layer.getRelativePointerPosition() ?? { x: 0, y: 0 };
       this.cb.onContextMenu(id, { x: Math.round(p.x), y: Math.round(p.y) }, { x: e.evt.clientX, y: e.evt.clientY });
     });
+    this.layer.on('mouseover', (e) => {
+      this.hovered = e.target.id() || null;
+      this.updateHover();
+    });
+    this.layer.on('mouseout', () => {
+      this.hovered = null;
+      this.updateHover();
+    });
+    this.layer.on('dragstart', () => {
+      this.dragging = true;
+      this.updateHover();
+    });
     this.layer.on('dragmove', (e) => this.snap(e.target as Konva.Shape));
     this.layer.on('dragend', (e) => {
+      this.dragging = false;
+      this.updateHover();
       this.guides.destroyChildren();
       const n = e.target;
       this.cb.onItemChanged(n.id(), { x: round(n.x()), y: round(n.y()) });
@@ -207,6 +227,146 @@ export class Editor {
       y: Math.round((this.stage.height() - g.designH * this.zoom) / 2),
     });
     this.stage.batchDraw();
+    this.layoutTextEditor();
+  }
+
+  // ------------------------------------------------------------ hover feedback
+
+  /**
+   * Cursor and outline for the object under the pointer: an open hand where a drag moves it,
+   * a closed hand while dragging, the normal arrow on locked objects. The transformer sets its own resize/rotate cursors on its
+   * handles.
+   */
+  private updateHover() {
+    const node = this.hovered ? this.nodes.get(this.hovered) : undefined;
+    const item = this.hovered ? this.items.get(this.hovered) : undefined;
+    const style = this.stage.container().style;
+    if (!node || !item || this.editing?.id === item.id) {
+      style.cursor = '';
+      this.hoverBox.visible(false);
+    } else {
+      const selected = item.id === this.selected;
+      // open hand: can be grabbed; closed hand: being dragged
+      style.cursor = this.dragging ? 'grabbing' : item.locked ? '' : 'grab';
+      // the outline follows the shape's own rotation and origin
+      const r = node.getSelfRect();
+      this.hoverBox.setAttrs({
+        x: node.x(),
+        y: node.y(),
+        rotation: node.rotation(),
+        scaleX: node.scaleX(),
+        scaleY: node.scaleY(),
+        offsetX: -r.x,
+        offsetY: -r.y,
+        width: r.width,
+        height: r.height,
+        visible: !selected && !this.dragging,
+      });
+    }
+    this.ui.batchDraw();
+  }
+
+  // ------------------------------------------------------------ inline text editing
+
+  get editingId() {
+    return this.editing?.id ?? null;
+  }
+
+  /**
+   * Edit a text object in place: a textarea styled like the text replaces it on the canvas.
+   * `onInput` gets the text after every change; editing ends on Escape, Ctrl+Enter or when the
+   * textarea loses focus.
+   */
+  editText(id: string, cb: { onInput(text: string): void; onDone?(): void }, selectAll = false) {
+    if (this.editing?.id === id) return;
+    this.stopEditing();
+    const node = this.nodes.get(id);
+    if (!(node instanceof Konva.Text)) return;
+    const ta = document.createElement('textarea');
+    ta.value = node.text();
+    ta.spellcheck = false;
+    ta.setAttribute('aria-label', 'Text');
+    Object.assign(ta.style, {
+      position: 'absolute',
+      margin: '0',
+      padding: '0',
+      border: 'none',
+      outline: `1px dashed ${ACCENT}`,
+      outlineOffset: '2px',
+      background: 'transparent',
+      color: '#000',
+      overflow: 'hidden',
+      resize: 'none',
+      transformOrigin: 'left top',
+      zIndex: '1',
+    });
+    this.container.appendChild(ta);
+    this.editing = { id, ta, node, done: cb.onDone ?? (() => {}) };
+    node.visible(false);
+    this.tr.visible(false);
+    this.updateHover();
+    this.layer.batchDraw();
+    this.ui.batchDraw();
+    this.layoutTextEditor();
+
+    ta.addEventListener('input', () => {
+      cb.onInput(ta.value);
+      this.layoutTextEditor();
+    });
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.stopEditing();
+      }
+    });
+    ta.addEventListener('blur', () => this.stopEditing());
+    ta.focus();
+    if (selectAll) ta.select();
+    else ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  stopEditing() {
+    const e = this.editing;
+    if (!e) return;
+    this.editing = null;
+    e.ta.remove();
+    e.node.visible(true);
+    this.tr.visible(true);
+    this.updateHover();
+    this.layer.batchDraw();
+    this.ui.batchDraw();
+    e.done();
+  }
+
+  /** Match the textarea to the (hidden) text node: position, rotation, font and size. */
+  private layoutTextEditor() {
+    const e = this.editing;
+    if (!e) return;
+    const { ta, node } = e;
+    const z = this.zoom;
+    const p = node.getAbsolutePosition();
+    const fontSize = node.fontSize() * z;
+    const style = node.fontStyle();
+    const item = this.items.get(e.id);
+    const auto = item?.type === 'text' && !!item.autoWidth;
+    Object.assign(ta.style, {
+      left: `${p.x}px`,
+      top: `${p.y}px`,
+      transform: `rotate(${node.getAbsoluteRotation()}deg)`,
+      fontFamily: `"${node.fontFamily()}"`,
+      fontSize: `${fontSize}px`,
+      fontWeight: style.includes('bold') ? 'bold' : 'normal',
+      fontStyle: style.includes('italic') ? 'italic' : 'normal',
+      textDecoration: node.textDecoration() || 'none',
+      lineHeight: String(node.lineHeight()),
+      textAlign: node.align(),
+      whiteSpace: auto ? 'pre' : 'pre-wrap',
+      overflowWrap: auto ? 'normal' : 'break-word',
+      // auto width: room for the next character until the node catches up
+      width: `${node.width() * z + (auto ? fontSize : 0)}px`,
+      height: `${Math.max(node.height(), node.fontSize() * node.lineHeight()) * z}px`,
+    });
   }
 
   // ------------------------------------------------------------ items
@@ -248,11 +408,19 @@ export class Editor {
       node.zIndex(index);
     }
     this.updateTransformer();
+    if (this.hovered && !this.nodes.has(this.hovered)) this.hovered = null;
+    this.updateHover();
+    if (this.editing) {
+      if (this.nodes.get(this.editing.id) === this.editing.node) this.layoutTextEditor();
+      else this.stopEditing();
+    }
     this.layer.batchDraw();
   }
 
   select(id: string | null) {
+    if (this.editing && this.editing.id !== id) this.stopEditing();
     this.selected = id;
+    this.updateHover();
     this.updateTransformer();
   }
 
