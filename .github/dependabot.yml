@@ -15,6 +15,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # svelte-check only supports TypeScript 5 and 6 so far; remove once it accepts 7
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     groups:
       npm:
         patterns: ['*']
